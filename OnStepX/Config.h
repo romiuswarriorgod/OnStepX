@@ -51,8 +51,8 @@
 
 // --- AXIS1: ОСЬ АЗИМУТА (ПОВОРОТ ВЛЕВО / ВПРАВО) ---------------------------------------------------------------------------------
 #define AXIS1_DRIVER_MODEL TMC2209
-#define AXIS1_STEPS_PER_DEGREE 25600.00000 // Нуждается в индивидуальном расчете под ваши редукторы!
-#define AXIS1_REVERSE OFF
+#define AXIS1_STEPS_PER_DEGREE 1888.00000 // 200*64*53.1/360 ; азимут 53.1:1 (схема CosmoPilot для 200P)
+#define AXIS1_REVERSE ON
 #define AXIS1_LIMIT_MIN -170 // Программный лимит вращения влево (градусы)
 #define AXIS1_LIMIT_MAX 170  // Программный лимит вращения вправо (градусы)
 
@@ -75,7 +75,7 @@
 
 // --- AXIS2: ОСЬ ВЫСОТЫ (НАКЛОН ВВЕРХ / ВНИЗ) -------------------------------------------------------------------------------------
 #define AXIS2_DRIVER_MODEL TMC2209
-#define AXIS2_STEPS_PER_DEGREE 256000.00000 // Нуждается в индивидуальном расчете под ваши редукторы!
+#define AXIS2_STEPS_PER_DEGREE 10426.66667 // 200*64*(51*230/40=293.25)/360 ; редуктор 1:51, шкив мотора 40T, шкив оси 230T для редуктор 1:10 -1888.00000
 #define AXIS2_REVERSE OFF
 #define AXIS2_LIMIT_MIN 0  // Программный лимит горизонта (0 градусов)
 #define AXIS2_LIMIT_MAX 80 // Программный лимит зенита (85 градусов)
@@ -89,7 +89,7 @@
 #define AXIS2_DRIVER_DECAY OFF
 #define AXIS2_DRIVER_DECAY_GOTO OFF
 #define AXIS2_POWER_DOWN OFF
-#define AXIS2_SLEW_RATE_PERCENT 2.0F
+#define AXIS2_SLEW_RATE_PERCENT 50.0F
 // Жесткое принудительное назначение оптического датчика Home Высоты на разъем E-MIN (FAN0)
 
 #define AXIS2_SENSE_HOME HIGH
