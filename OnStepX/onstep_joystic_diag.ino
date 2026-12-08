@@ -42,6 +42,16 @@ const int FILTER_SAMPLES = 8;
 // Button debounce
 const unsigned long BUTTON_DEBOUNCE_MS = 50;
 
+// Довге натискання кнопки = STOP ALL
+const unsigned long LONG_PRESS_MS = 800;
+
+// Акумулятор: дільник 100k (верх) / 20k (низ)
+const float BATT_R_TOP = 100.0;
+const float BATT_R_BOTTOM = 20.0;
+// Точне підлаштування: BATT_CAL = (напруга тестера) / (напруга на дисплеї)
+const float BATT_CAL = 1.00;
+const float BATT_LOW_V = 10.5;
+
 // Wi-Fi reconnect interval
 const unsigned long WIFI_RECONNECT_MS = 5000;
 
@@ -60,6 +70,12 @@ int currentRate = 5;
 int buttonReading = HIGH;
 int buttonStableState = HIGH;
 unsigned long buttonLastChange = 0;
+unsigned long buttonPressStart = 0;
+bool longPressFired = false;
+
+// Після STOP ALL джойстик ігнорується, поки не повернеться в центр
+bool joystickLocked = false;
+unsigned long stopAllShownUntil = 0;
 
 // ADC smoothing
 int filteredX = 2048;
@@ -112,31 +128,23 @@ void drawArrowRight(bool filled)
 }
 
 // --------------------------------------------------
-// Функція вимірювання напруги акумулятора 12В
-// --------------------------------------------------
-// --------------------------------------------------
-// Функція вимірювання напруги акумулятора 12В
-// --------------------------------------------------
-// --------------------------------------------------
-// Функція вимірювання напруги акумулятора 12В
+// Функція вимірювання напруги акумулятора
 // --------------------------------------------------
 void checkBattery()
 {
   // Пауза для мінімізації впливу радіозавад від Wi-Fi модуля
   delay(2);
 
-  long sum = 0;
+  // analogReadMilliVolts враховує заводську калібровку АЦП (eFuse)
+  long sumMv = 0;
   const int samples = 60;
   for (int i = 0; i < samples; i++)
   {
-    sum += analogRead(BATT_PIN);
+    sumMv += analogReadMilliVolts(BATT_PIN);
     delayMicroseconds(100);
   }
-  float rawAdc = sum / (float)samples;
-
-  // Коефіцієнт відкориговано на 1.421, щоб підняти показник з 9.7В до точних 10.3В
-  float pinVoltage = (rawAdc * 3.6 / 4095.0) * 1.421;
-  float newVoltage = pinVoltage * ((100.0 + 20.0) / 20.0);
+  float pinVoltage = (sumMv / (float)samples) / 1000.0;
+  float newVoltage = pinVoltage * ((BATT_R_TOP + BATT_R_BOTTOM) / BATT_R_BOTTOM) * BATT_CAL;
 
   // Експоненційне згладжування (RC-фільтр) проти імпульсних просідань напруги
   if (batteryVoltage < 1.0)
@@ -202,9 +210,9 @@ void updateDisplay()
   // 4. РЯДОК НАПРУГИ: Вольтаж акумулятора
   display.setCursor(0, 32);
   display.printf("Batt: %0.1fV", batteryVoltage);
-  if (batteryVoltage < 10.5 && batteryVoltage > 3.0)
+  if (batteryVoltage < BATT_LOW_V && batteryVoltage > 3.0)
   {
-    display.print("LOW");
+    display.print(" LOW");
   }
 
   // Розрахунок часу роботи (Uptime)
@@ -212,11 +220,16 @@ void updateDisplay()
   unsigned long hours = totalSeconds / 3600;
   unsigned long minutes = (totalSeconds % 3600) / 60;
   display.setCursor(0, 44);
-  display.printf("Up: %02dh %02dm", hours, minutes);
+  display.printf("Up: %02luh %02lum", hours, minutes);
 
   // 5. НАЙНИЖЧИЙ РЯДОК: Статус фонового потоку мережі
   display.setCursor(0, 56);
-  display.print(currentStatus);
+  if (millis() < stopAllShownUntil)
+    display.print("!! STOP ALL !!");
+  else if (joystickLocked)
+    display.print("Release joystick");
+  else
+    display.print(currentStatus);
 
   display.display();
 }
@@ -271,26 +284,29 @@ int getDirection(int value, int center, int previousDirection, bool invert)
 // --------------------------------------------------
 // Логіка зміни осей (Формує команди в асинхронну чергу)
 // --------------------------------------------------
+// Команди прив'язані до тих самих осей, що й дисплей:
+// X (вгору/вниз)  -> Північ / Південь
+// Y (вліво/вправо) -> Захід / Схід
 void setXAxis(int newDirection)
 {
   if (newDirection == currentXDirection)
     return;
 
   if (currentXDirection == 1)
-    queueSendCommand("e0");
+    queueSendCommand("n0");
   else if (currentXDirection == -1)
-    queueSendCommand("w0");
+    queueSendCommand("s0");
 
   currentXDirection = 0;
 
-  if (newDirection == 1)
+  if (newDirection == 1) // вгору -> Північ
   {
-    queueSendCommand("e1");
+    queueSendCommand("n1");
     currentXDirection = 1;
   }
-  else if (newDirection == -1)
+  else if (newDirection == -1) // вниз -> Південь
   {
-    queueSendCommand("w1");
+    queueSendCommand("s1");
     currentXDirection = -1;
   }
 }
@@ -301,22 +317,47 @@ void setYAxis(int newDirection)
     return;
 
   if (currentYDirection == 1)
-    queueSendCommand("n0");
+    queueSendCommand("e0");
   else if (currentYDirection == -1)
-    queueSendCommand("s0");
+    queueSendCommand("w0");
 
   currentYDirection = 0;
 
-  if (newDirection == 1)
+  if (newDirection == 1) // вправо -> Схід
   {
-    queueSendCommand("n1");
+    queueSendCommand("e1");
     currentYDirection = 1;
   }
-  else if (newDirection == -1)
+  else if (newDirection == -1) // вліво -> Захід
   {
-    queueSendCommand("s1");
+    queueSendCommand("w1");
     currentYDirection = -1;
   }
+}
+
+// --------------------------------------------------
+// STOP ALL: очистити чергу і зупинити всі осі
+// --------------------------------------------------
+void stopAll()
+{
+  // Викидаємо всі старі команди з черги (зі звільненням пам'яті)
+  char *oldCmd = NULL;
+  while (xQueueReceive(httpQueue, &oldCmd, 0) == pdPASS)
+  {
+    if (oldCmd != NULL)
+      free(oldCmd);
+  }
+
+  queueSendCommand("n0");
+  queueSendCommand("s0");
+  queueSendCommand("e0");
+  queueSendCommand("w0");
+
+  currentXDirection = 0;
+  currentYDirection = 0;
+  joystickLocked = true;
+  stopAllShownUntil = millis() + 2000;
+  updateDisplay();
 }
 
 // --------------------------------------------------
@@ -401,6 +442,13 @@ void handleSpeedButton()
     buttonStableState = reading;
     if (buttonStableState == LOW)
     {
+      // Натиснуто
+      buttonPressStart = millis();
+      longPressFired = false;
+    }
+    else if (!longPressFired)
+    {
+      // Відпущено після короткого натискання -> зміна швидкості
       currentRate++;
       if (currentRate > 9)
         currentRate = 0;
@@ -408,6 +456,15 @@ void handleSpeedButton()
       updateDisplay();
       queueSendCommand("R" + String(currentRate));
     }
+    return;
+  }
+
+  // Утримання кнопки -> STOP ALL (один раз)
+  if (buttonStableState == LOW && !longPressFired &&
+      millis() - buttonPressStart >= LONG_PRESS_MS)
+  {
+    longPressFired = true;
+    stopAll();
   }
 }
 
@@ -424,6 +481,7 @@ void setup()
   }
   else
   {
+    Wire.setClock(400000); // I2C 400 кГц - екран оновлюється ~4x швидше
     display.clearDisplay();
     display.display();
   }
@@ -471,13 +529,22 @@ void loop()
   {
     checkBattery();
     lastBatteryCheck = millis();
-    updateDisplay();
   }
   if (displayXDirection != oldDisplayX || displayYDirection != oldDisplayY || (millis() - lastDisplayUpdate > 1000))
   {
     updateDisplay();
     lastDisplayUpdate = millis();
   }
+
+  // Після STOP ALL чекаємо, поки джойстик повернеться в центр
+  if (joystickLocked)
+  {
+    if (newXDirection == 0 && newYDirection == 0)
+      joystickLocked = false;
+    delay(10);
+    return;
+  }
+
   setXAxis(newXDirection);
   setYAxis(newYDirection);
   delay(10);
