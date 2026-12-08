@@ -52,7 +52,7 @@
 // --- AXIS1: ОСЬ АЗИМУТА (ПОВОРОТ ВЛЕВО / ВПРАВО) ---------------------------------------------------------------------------------
 #define AXIS1_DRIVER_MODEL TMC2209
 #define AXIS1_STEPS_PER_DEGREE 1888.00000 // 200*64*53.1/360 ; азимут 53.1:1 (схема CosmoPilot для 200P)
-#define AXIS1_REVERSE ON
+#define AXIS1_REVERSE OFF
 #define AXIS1_LIMIT_MIN -170 // Программный лимит вращения влево (градусы)
 #define AXIS1_LIMIT_MAX 170  // Программный лимит вращения вправо (градусы)
 
@@ -78,7 +78,7 @@
 #define AXIS2_STEPS_PER_DEGREE 10426.66667 // 200*64*(51*230/40=293.25)/360 ; редуктор 1:51, шкив мотора 40T, шкив оси 230T для редуктор 1:10 -1888.00000
 #define AXIS2_REVERSE OFF
 #define AXIS2_LIMIT_MIN 0  // Программный лимит горизонта (0 градусов)
-#define AXIS2_LIMIT_MAX 80 // Программный лимит зенита (85 градусов)
+#define AXIS2_LIMIT_MAX 65 // Программный лимит зенита (85 градусов)
 
 #define AXIS2_DRIVER_MICROSTEPS 64
 #define AXIS2_DRIVER_MICROSTEPS_GOTO 16
@@ -163,7 +163,7 @@
 
 #define SLEW_RATE_BASE_DESIRED 2.5
 #define SLEW_RATE_MEMORY ON
-#define SLEW_ACCELERATION_DIST 5.0
+#define SLEW_ACCELERATION_DIST .0
 #define SLEW_RAPID_STOP_DIST 2.0
 #define GOTO_FEATURE ON
 #define GOTO_OFFSET 0.25
